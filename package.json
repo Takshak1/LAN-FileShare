@@ -1,0 +1,22 @@
+{
+  "name": "file-share-lan",
+  "version": "1.0.0",
+  "description": "Lightweight LAN file sharing via chunked uploads and a 6-digit code",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.5.2",
+    "multer": "^2.0.1"
+  },
+  "keywords": [
+    "lan",
+    "file-sharing",
+    "express"
+  ],
+  "author": "",
+  "license": "ISC"
+}
