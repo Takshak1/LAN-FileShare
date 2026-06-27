@@ -3,11 +3,16 @@ const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const rateLimit = require("express-rate-limit");
 
 const app = express();
 const PORT = 3000;
 
 app.use(express.static("public"));
+
+// Rate limiting — prevents brute-forcing the 6-digit download code
+const uploadLimiter = rateLimit({ windowMs: 60_000, limit: 20, message: "Too many uploads, slow down." });
+const downloadLimiter = rateLimit({ windowMs: 60_000, limit: 30, message: "Too many download attempts." });
 
 const chunkDir = path.join(__dirname, "uploads/chunks");
 const finalDir = path.join(__dirname, "uploads/final");
@@ -21,7 +26,7 @@ const fileStore = new Map(); // 6-digit code → { path, filename }
 //
 // 📤 Upload single chunk
 //
-app.post("/upload-chunk", chunkUpload.single("chunk"), (req, res) => {
+app.post("/upload-chunk", uploadLimiter, chunkUpload.single("chunk"), (req, res) => {
   const { filename, index } = req.body;
   if (!filename || index === undefined) return res.sendStatus(400);
 
@@ -40,7 +45,7 @@ app.post("/upload-chunk", chunkUpload.single("chunk"), (req, res) => {
 //
 // 🧩 Merge chunks into one file (streamed)
 //
-app.post("/merge", noFileUpload, async (req, res) => {
+app.post("/merge", uploadLimiter, noFileUpload, async (req, res) => {
   const { filename } = req.body;
   if (!filename) return res.status(400).send("Missing filename");
 
@@ -100,7 +105,7 @@ app.post("/merge", noFileUpload, async (req, res) => {
 //
 // 📥 Download file by code
 //
-app.get("/download/:code", (req, res) => {
+app.get("/download/:code", downloadLimiter, (req, res) => {
   const entry = fileStore.get(req.params.code);
   if (!entry) return res.status(404).send("Invalid or expired code");
 
@@ -119,14 +124,19 @@ app.get("/download/:code", (req, res) => {
 //
 function getLocalIP() {
   const nets = os.networkInterfaces();
+  let fallbackIP = null;
+
   for (const name of Object.keys(nets)) {
     for (const net of nets[name]) {
-      if (net.family === "IPv4" && !net.internal) return net.address;
+      if (net.family === "IPv4" && !net.internal) {
+        if (net.address.startsWith("10.")) return net.address;
+        if (!fallbackIP) fallbackIP = net.address;
+      }
     }
   }
-  return "localhost";
+  return fallbackIP || "localhost";
 }
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 LAN File Share running at: http://${getLocalIP()}:${PORT}`);
 });
